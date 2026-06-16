@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="차량 사이버 위협 정보 공유 프레임워크 1차년도 기획 및 아키텍처 설계 — 프로젝트 제안서" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['SUIT Variable', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          },
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              200: '#bae6fd',
+              600: '#0284c7',
+              700: '#0369a1'
+            }
+          },
+          boxShadow: {
+            soft: '0 10px 30px -18px rgba(15, 23, 42, 0.35)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: light; font-size: 16px; /* 12pt minimum base */ }
+    body {
+      font-family: 'SUIT Variable', sans-serif;
+      font-size: 1rem; /* 16px = 12pt */
+      background-image:
+        radial-gradient(circle at 12% 18%, rgba(14, 165, 233, 0.08), transparent 42%),
+        radial-gradient(circle at 88% 82%, rgba(2, 132, 199, 0.06), transparent 48%);
+    }
+
+    /* ─── doc-content typography ─── */
+    .doc-content h1, .doc-content h2, .doc-content h3, .doc-content h4 {
+      color: rgb(15 23 42); font-weight: 700; letter-spacing: -0.01em;
+      line-height: 1.3; margin-top: 1.6em; margin-bottom: 0.7em;
+    }
+    .doc-content h1 { font-size: 2rem; margin-top: 0.2em; }
+    .doc-content h2 { font-size: 1.4rem; }
+    .doc-content h3 { font-size: 1.15rem; }
+    .doc-content p, .doc-content li {
+      color: rgb(51 65 85); line-height: 1.8; font-size: 1rem;
+    }
+    .doc-content p, .doc-content ul, .doc-content ol,
+    .doc-content table, .doc-content pre, .doc-content blockquote {
+      margin-bottom: 1rem;
+    }
+    .doc-content ul, .doc-content ol { padding-left: 1.2rem; }
+    .doc-content ul { list-style: disc; }
+    .doc-content ol { list-style: decimal; }
+    .doc-content table {
+      width: 100%; border-collapse: collapse;
+      border: 1px solid rgb(226 232 240); border-radius: 0.75rem;
+      overflow: hidden; font-size: 1rem;
+    }
+    .doc-content th, .doc-content td {
+      border: 1px solid rgb(226 232 240); padding: 0.7rem 0.8rem;
+      text-align: left; vertical-align: top;
+    }
+    .doc-content th {
+      background: rgb(248 250 252); color: rgb(30 41 59); font-weight: 600;
+    }
+    .doc-content pre, .doc-content code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    .doc-content pre {
+      background: rgb(15 23 42); color: rgb(226 232 240);
+      padding: 1rem; border-radius: 0.75rem; overflow-x: auto;
+      font-size: 1rem; line-height: 1.65;
+    }
+    .doc-content p code, .doc-content li code,
+    .doc-content td code, .doc-content th code {
+      background: rgb(241 245 249); color: rgb(15 23 42);
+      border: 1px solid rgb(226 232 240); border-radius: 0.4rem;
+      padding: 0.08rem 0.4rem; font-size: 1em;
+    }
+    .doc-content blockquote {
+      border-left: 3px solid rgb(14 165 233); padding-left: 0.85rem;
+      color: rgb(71 85 105); background: rgb(240 249 255);
+      border-radius: 0.5rem; padding-top: 0.55rem; padding-bottom: 0.55rem;
+    }
+
+    /* ─── 12pt (16px) minimum font size ─── */
+    .text-xs { font-size: 1rem !important; }
+
+    /* ─── Timeline ─── */
+    .timeline { position: relative; padding-left: 2rem; }
+    .timeline::before {
+      content: ''; position: absolute; left: 0.6rem; top: 0.25rem; bottom: 0.25rem;
+      width: 2px; background: rgb(186 230 253);
+    }
+    .timeline-item { position: relative; margin-bottom: 1.75rem; }
+    .timeline-item::before {
+      content: ''; position: absolute; left: -1.65rem; top: 0.35rem;
+      width: 0.75rem; height: 0.75rem; border-radius: 50%;
+      background: rgb(2 132 199); border: 3px solid rgb(224 242 254);
+    }
+
+    /* ─── Page sections ─── */
+    .page-section { display: none; }
+    .page-section.active { display: block; }
+
+    /* ─── Threat matrix mock ─── */
+    .atm-cell { font-size: 0.95rem; }
+
+    /* ─── Mobile sidebar toggle ─── */
+    #sidebar-backdrop { display: none; }
+    #sidebar-backdrop.open { display: block; }
+    @media (max-width: 1023px) {
+      #sidebar { transform: translateX(-100%); transition: transform 0.2s ease; position: fixed; top: 0; left: 0; z-index: 40; height: 100vh; width: 80vw; max-width: 320px; }
+      #sidebar.open { transform: translateX(0); }
+    }
+  </style>
+  <title>차량 사이버 위협 정보 공유 프레임워크 1차년도 기획 및 아키텍처 설계 — 프로젝트 제안서</title>
+</head>
+<body class="text-slate-800 font-sans antialiased">
+  <div class="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-10">
+
+    <!-- ─── Header ─── -->
+    <header class="mb-6 rounded-2xl border border-slate-200/70 bg-white/85 px-5 py-3 shadow-soft backdrop-blur">
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="sidebar-toggle" class="lg:hidden inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-medium text-slate-700 hover:border-sky-300 hover:text-sky-700">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          메뉴
+        </button>
+        <a href="#home" class="inline-flex items-center shrink-0 text-sm font-bold tracking-tight text-slate-800">
+          프로젝트 제안서
+        </a>
+        <div class="hidden sm:block ml-auto text-right">
+          <p class="text-sm font-semibold tracking-[0.04em] text-sky-700/90">차량 사이버 위협 정보 공유 프레임워크 1차년도 기획 및 아키텍처 설계</p>
+          <p class="text-xs text-slate-400">프로젝트 제안서</p>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+
+      <!-- ─── Sidebar ─── -->
+      <div id="sidebar-backdrop" class="fixed inset-0 bg-black/30 z-30 lg:hidden" onclick="closeSidebar()"></div>
+      <aside id="sidebar" class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 shadow-soft backdrop-blur lg:sticky lg:top-6 lg:h-[calc(100vh-4rem)] lg:overflow-auto">
+        <nav id="nav" class="space-y-1">
+          <a href="#home" data-page="home" class="nav-link block rounded-xl border px-3 py-2 text-sm border-sky-200 bg-sky-50 font-medium text-sky-700">홈</a>
+          <div class="my-3 border-t border-slate-200"></div>
+          <p class="mb-2 mt-1 px-1 text-sm font-semibold tracking-[0.14em] text-slate-400">제안서</p>
+          <a href="#overview" data-page="overview" class="nav-link block rounded-xl border border-transparent px-3 py-2 text-sm text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900">프로젝트 소개</a>
+          <a href="#estimate" data-page="estimate" class="nav-link block rounded-xl border border-transparent px-3 py-2 text-sm text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900">견적서</a>
+          <a href="#manday" data-page="manday" class="nav-link block rounded-xl border border-transparent px-3 py-2 text-sm text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900">공수계산서</a>
+          <a href="#prd" data-page="prd" class="nav-link block rounded-xl border border-transparent px-3 py-2 text-sm text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900">PRD</a>
+          <div class="my-3 border-t border-slate-200"></div>
+          <p class="mb-2 mt-1 px-1 text-sm font-semibold tracking-[0.14em] text-slate-400">일정 & 경험</p>
+          <a href="#timeline" data-page="timeline" class="nav-link block rounded-xl border border-transparent px-3 py-2 text-sm text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900">일정 제안</a>
+          <a href="#portfolio" data-page="portfolio" class="nav-link block rounded-xl border border-transparent px-3 py-2 text-sm text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900">유사 프로젝트 경험</a>
+        </nav>
+      </aside>
+
+      <!-- ─── Main Content ─── -->
+      <main class="min-w-0">
+
+        <!-- PAGE: Home -->
+        <div id="page-home" class="page-section active space-y-6">
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-6 shadow-soft backdrop-blur md:p-8">
+            <p class="mb-2 text-xs font-semibold tracking-[0.2em] text-sky-700/80">프로젝트 제안서</p>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">차량 사이버 위협 정보 공유 프레임워크 1차년도 기획 및 아키텍처 설계</h1>
+            <p class="mt-3 max-w-3xl text-sm leading-7 text-slate-600 md:text-base">국내 OEM·부품기업이 자사 제품 관련 사이버보안 취약점·공격기법·대응방안을 조회·분석하여 TARA 및 CSMS 규제 대응에 활용하는 웹 기반 프레임워크의 1차년도 선행 기획·설계 과업입니다. ISO/SAE 21434·UNECE R155 규제 요건을 충족하는 화면설계, 위협 데이터 매핑 구조, 다중 테넌트 보안 아키텍처와 2027년 본 사업 발주용 산출물을 도출합니다.</p>
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              <span class="inline-flex rounded-full border border-sky-200 bg-sky-100 px-2.5 py-1 text-sm font-semibold tracking-[0.12em] text-sky-700">34,000,000원 (VAT 별도)</span>
+              <span class="inline-flex rounded-full border border-sky-200 bg-sky-100 px-2.5 py-1 text-sm font-semibold tracking-[0.12em] text-sky-700">90일</span>
+              <span class="inline-flex rounded-full border border-amber-200 bg-amber-100 px-2.5 py-1 text-sm font-semibold tracking-[0.12em] text-amber-700">기획 · 통계/대시보드 · IT 서비스 설계</span>
+              <a href="https://www.wishket.com/project/156090/" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-sm font-medium text-slate-500 transition hover:border-sky-300 hover:text-sky-700">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                원본 공고
+              </a>
+            </div>
+          </div>
+
+          <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <a href="#overview" class="group rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-sky-100 text-sky-700 border-sky-200">소개</div>
+              <h2 class="text-lg font-semibold tracking-tight text-slate-900 group-hover:text-sky-700">프로젝트 소개</h2>
+              <p class="mt-2 text-sm leading-7 text-slate-600">과업 분석, 핵심 요구사항 정리, 제안 포인트</p>
+            </a>
+            <a href="#estimate" class="group rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-sky-100 text-sky-700 border-sky-200">비용</div>
+              <h2 class="text-lg font-semibold tracking-tight text-slate-900 group-hover:text-sky-700">견적서</h2>
+              <p class="mt-2 text-sm leading-7 text-slate-600">산출물별 비용 산출 근거 및 상세 견적</p>
+            </a>
+            <a href="#manday" class="group rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-sky-100 text-sky-700 border-sky-200">공수</div>
+              <h2 class="text-lg font-semibold tracking-tight text-slate-900 group-hover:text-sky-700">공수계산서</h2>
+              <p class="mt-2 text-sm leading-7 text-slate-600">설계 워크스트림별 공수(man-day) 산출 내역</p>
+            </a>
+            <a href="#prd" class="group rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-amber-100 text-amber-700 border-amber-200">기획</div>
+              <h2 class="text-lg font-semibold tracking-tight text-slate-900 group-hover:text-sky-700">PRD</h2>
+              <p class="mt-2 text-sm leading-7 text-slate-600">사용자 정의, 기능/비기능 요구사항, 산출물 범위</p>
+            </a>
+            <a href="#timeline" class="group rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-amber-100 text-amber-700 border-amber-200">일정</div>
+              <h2 class="text-lg font-semibold tracking-tight text-slate-900 group-hover:text-sky-700">일정 제안</h2>
+              <p class="mt-2 text-sm leading-7 text-slate-600">단계별 마일스톤 및 산출물 일정표</p>
+            </a>
+            <a href="#portfolio" class="group rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-amber-100 text-amber-700 border-amber-200">경험</div>
+              <h2 class="text-lg font-semibold tracking-tight text-slate-900 group-hover:text-sky-700">유사 프로젝트 경험</h2>
+              <p class="mt-2 text-sm leading-7 text-slate-600">멀티테넌트·RBAC·규제 대응 설계 수행 경험</p>
+            </a>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">6종</p>
+              <p class="mt-1 text-xs text-slate-500">최종 산출물 문서</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">90일</p>
+              <p class="mt-1 text-xs text-slate-500">3개월 설계 과업</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">21434 / R155</p>
+              <p class="mt-1 text-xs text-slate-500">규제 기준 반영</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">멀티테넌트</p>
+              <p class="mt-1 text-xs text-slate-500">보안 아키텍처 설계</p>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-sky-200/70 bg-gradient-to-br from-sky-50 to-brand-50 p-6 text-center shadow-soft md:p-10">
+            <h2 class="text-xl font-bold tracking-tight text-slate-900 md:text-2xl">2027년 본 사업의 기준이 될 설계를 만들겠습니다</h2>
+            <p class="mx-auto mt-3 max-w-lg text-sm leading-7 text-slate-600">각 메뉴를 클릭하시면 상세 내용을 확인하실 수 있습니다.</p>
+          </div>
+        </div>
+
+        <!-- PAGE: 프로젝트 소개 -->
+        <div id="page-overview" class="page-section space-y-6">
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <article class="doc-content">
+              <h1>프로젝트 소개</h1>
+              <blockquote>본 과업은 실제 코딩·서버 구축이 없는 순수 기획·설계·아키텍처 컨설팅 용역입니다. 산출물의 품질이 2027년 본 사업의 기준이 되므로, 차량 사이버보안 도메인 이해와 문서화 역량에 초점을 맞춰 제안합니다.</blockquote>
+
+              <h2>프로젝트 개요</h2>
+              <table>
+                <tr><th>항목</th><th>내용</th></tr>
+                <tr><td>프로젝트명</td><td><a href="https://www.wishket.com/project/156090/" target="_blank" rel="noopener noreferrer" class="text-sky-700 underline decoration-sky-300 hover:decoration-sky-500">차량 사이버 위협 정보 공유 프레임워크 1차년도 기획 및 아키텍처 설계</a></td></tr>
+                <tr><td>카테고리</td><td>기획 · 통계/대시보드 · 기타(IT 서비스 구축) — 설계 컨설팅</td></tr>
+                <tr><td>제안 금액</td><td>34,000,000원 (VAT 별도)</td></tr>
+                <tr><td>제안 기간</td><td>90일 (계약 체결 후 즉시 착수)</td></tr>
+                <tr><td>핵심 영역</td><td>TARA UI/UX 설계 · 위협 데이터 매핑 구조 · 다중 테넌트 보안 아키텍처 · 본 사업 RFP 초안</td></tr>
+              </table>
+
+              <h2>핵심 요구사항 분석</h2>
+              <ul>
+                <li><strong>TARA 실무자 맞춤형 UI/UX 설계</strong> — 권한별 대시보드, 차량 자산·전장부품 기반 위협 연계 조회, MITRE ATT&CK / Auto-ISAC ATM 형태의 매트릭스 시각화, 공격기법 드릴다운 화면 흐름</li>
+                <li><strong>사이버 위협 데이터 매핑 구조 설계</strong> — CVE·CWE·공격기법·차량 자산 간 관계형 스키마, 대응방안·패치 매핑 로직, 외부 위협 인텔리전스 피드 연동 규격, TARA 위험도·영향도 산출 알고리즘 논리</li>
+                <li><strong>다중 테넌트 보안 아키텍처 설계</strong> — 기업별 데이터 논리/물리 격리, 역할·등급별 정보 공유 권한 제어, 민감정보 암호화(저장·전송), 감사 추적·접속 로그 관리 구조</li>
+                <li><strong>운영 모델 및 본 사업 산출물 도출</strong> — 위협정보 수집·검증·익명화·승인·공유·피드백 운영 프로세스, 상세 기능명세서, 화면설계서·데이터 정의서, 2027년 발주용 RFP 초안</li>
+                <li><strong>규제 정합성</strong> — ISO/SAE 21434 및 UNECE R155 요건을 충족하는 데이터 보안·테넌트 격리 기준 적용, 2027년 클라우드 네이티브 확장성 고려</li>
+              </ul>
+
+              <h2>참고 사이트 분석 결과</h2>
+              <p>공고에 명시된 두 레퍼런스(MITRE ATT&CK, Auto-ISAC ATM)를 직접 분석하여 매트릭스 시각화 UI 설계 방향을 구체화했습니다.</p>
+              <ul>
+                <li><strong>MITRE ATT&CK</strong> (<code>attack.mitre.org</code>) — 전술(Tactic)을 컬럼 헤더로, 기법(Technique)을 셀로 배치하는 전술 중심 매트릭스. 상위 기법은 하위 기법 개수를 괄호로 표기하고 전체 일괄 펼침/접기 토글 제공. 기법 클릭 시 <code>T-코드</code> 고유 ID 기반 상세 페이지로 라우팅되는 드릴다운 구조. 본 프레임워크의 차량 위협 매트릭스 화면을 동일한 "컬럼=전술 / 셀=기법 / ID 기반 드릴다운" 패턴으로 설계합니다.</li>
+                <li><strong>Auto-ISAC ATM</strong> (<code>atm.automotiveisac.com/matrix</code>) — ATT&CK 구조를 차량 도메인(전장부품·차량 자산)에 맞춰 변형한 자동차 위협 매트릭스. 차량 자산 목록과 위협 정보를 연계 조회하는 화면 흐름의 직접적 레퍼런스로 반영합니다.</li>
+              </ul>
+
+              <h2>제안 포인트</h2>
+              <p>① <strong>규제·보안 도메인 설계 경험의 직접 이전</strong> — RBAC 다단계 권한, 다층 보안 아키텍처, 규제 보고(VICS/KYC) 대응 시스템을 실제 설계·구축한 경험을 멀티테넌트 격리·권한 제어·감사 로그 설계에 그대로 적용합니다.</p>
+              <p>② <strong>"구현 가능한 설계"</strong> — 단순 문서가 아니라, 2027년 본 사업에서 그대로 개발 착수가 가능한 수준의 ERD·데이터 정의서·기능명세서를 산출합니다. 실제 풀스택 구축 경험을 보유하여 개발팀이 받아 바로 쓸 수 있는 설계 정밀도를 보장합니다.</p>
+              <p>③ <strong>레퍼런스 정합 매트릭스 UI</strong> — MITRE ATT&CK / Auto-ISAC ATM의 검증된 매트릭스·드릴다운 패턴을 TARA 실무 흐름에 맞춰 와이어프레임으로 구체화합니다.</p>
+              <p>④ <strong>다차년도 연속성</strong> — 1차년도 설계가 2~3차년도 개발 과업의 기준이 되도록, RFP 초안에 단계별 구축 범위·우선순위·검수 기준을 명시하여 본 사업 발주를 즉시 진행할 수 있게 합니다.</p>
+
+              <h2>사용 기술 및 산출 도구</h2>
+              <h3>설계 산출 도구</h3>
+              <div class="flex flex-wrap gap-2 not-prose mb-4">
+                <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">Figma (와이어프레임/화면설계)</span>
+                <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">ERD 설계 (dbdiagram / ERDCloud)</span>
+                <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">아키텍처 다이어그램 (draw.io / C4)</span>
+                <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">BPMN 프로세스 모델링</span>
+                <span class="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-medium text-sky-700">문서화 (Notion / Google Docs)</span>
+              </div>
+              <h3>설계 참조 기준</h3>
+              <div class="flex flex-wrap gap-2 not-prose mb-4">
+                <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-600">ISO/SAE 21434</span>
+                <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-600">UNECE R155 (CSMS)</span>
+                <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-600">TARA</span>
+                <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-600">MITRE ATT&CK</span>
+                <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-600">Auto-ISAC ATM</span>
+                <span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm text-slate-600">CVE / CWE</span>
+              </div>
+              <h3>협업 및 커뮤니케이션</h3>
+              <div class="flex flex-wrap gap-2 not-prose">
+                <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-700">주간 진행 리뷰</span>
+                <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-700">보안 도메인 전문가 인터뷰</span>
+                <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-700">마일스톤 단위 산출물 검수</span>
+                <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-medium text-amber-700">Notion / Google Docs 공유</span>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- PAGE: 견적서 -->
+        <div id="page-estimate" class="page-section space-y-6">
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <article class="doc-content">
+              <h1>견적서</h1>
+              <blockquote>본 견적은 순수 기획·설계·아키텍처 컨설팅 과업 범위를 기반으로 산출되었습니다.</blockquote>
+
+              <h2>견적 요약</h2>
+              <table>
+                <tr><th>항목</th><th>내용</th></tr>
+                <tr><td>프로젝트명</td><td>차량 사이버 위협 정보 공유 프레임워크 1차년도 기획 및 아키텍처 설계</td></tr>
+                <tr><td>제안 금액</td><td><strong>34,000,000원 (VAT 별도)</strong></td></tr>
+                <tr><td>제안 기간</td><td>90일</td></tr>
+                <tr><td>견적 유효기간</td><td>제안일로부터 30일</td></tr>
+              </table>
+
+              <h2>상세 견적 내역</h2>
+              <table>
+                <thead>
+                  <tr><th>구분</th><th>항목</th><th>수량</th><th>단가</th><th>금액</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>요구사항/운영</td><td>요구사항 정의서 · 운영 프로세스(수집·검증·익명화·승인·공유) 모델링</td><td>1식</td><td>-</td><td>6,000,000원</td></tr>
+                  <tr><td>UI/UX 설계</td><td>권한별 대시보드 · 위협 연계 조회 · 매트릭스 시각화 · 드릴다운 와이어프레임 및 화면설계서</td><td>1식</td><td>-</td><td>9,000,000원</td></tr>
+                  <tr><td>데이터 설계</td><td>CVE·CWE·공격기법·차량자산 관계형 스키마(ERD) · 데이터 정의서 · 매핑 로직 · 위험도 산출 알고리즘 논리</td><td>1식</td><td>-</td><td>8,000,000원</td></tr>
+                  <tr><td>보안 아키텍처</td><td>다중 테넌트 격리 · 권한 제어 · 암호화 · 감사 추적 아키텍처 설계서 (21434/R155 정합)</td><td>1식</td><td>-</td><td>7,000,000원</td></tr>
+                  <tr><td>본 사업 산출물</td><td>상세 기능명세서 · 2027년 본 사업 발주용 RFP 초안</td><td>1식</td><td>-</td><td>4,000,000원</td></tr>
+                </tbody>
+                <tfoot>
+                  <tr><th colspan="4">합계 (VAT 별도)</th><th>34,000,000원</th></tr>
+                </tfoot>
+              </table>
+
+              <h2>산정 근거</h2>
+              <p>차량 사이버보안·규제 대응 도메인의 설계 난이도와 6종 최종 산출물의 정밀도 요구를 반영하여 워크스트림별로 공수를 배분했습니다. 유사 규제·보안 시스템 설계 경험을 기반으로 효율적으로 진행하여, 예상 예산 대비 합리적 수준으로 책정했습니다.</p>
+
+              <h2>포함 사항</h2>
+              <ul>
+                <li>6종 최종 산출물 일체 (요구사항 정의서, 화면설계서/와이어프레임, DB 스키마/데이터 정의서, 시스템 아키텍처 설계서, 운영 프로세스 정의서, RFP 초안)</li>
+                <li>Figma 원본 파일 및 편집 권한 이관</li>
+                <li>ERD·아키텍처 다이어그램 원본 파일 이관</li>
+                <li>마일스톤 단위 리뷰 및 산출물 1회 보완(피드백 반영)</li>
+              </ul>
+
+              <h2>불포함 사항</h2>
+              <ul>
+                <li>실제 소프트웨어 개발 및 서버 구축 (2027년 본 사업 범위)</li>
+                <li>외부 위협 인텔리전스 피드 유료 구독 비용</li>
+                <li>클라우드 인프라 및 호스팅 비용</li>
+                <li>발주처 입찰 절차 관련 별도 행정 비용</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+
+        <!-- PAGE: 공수계산서 -->
+        <div id="page-manday" class="page-section space-y-6">
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <article class="doc-content">
+              <h1>공수계산서</h1>
+              <blockquote>설계 워크스트림별 공수(Man-Day)를 산출하여 일정과 비용의 근거를 제시합니다.</blockquote>
+
+              <h2>공수 요약</h2>
+              <table>
+                <tr><th>구분</th><th>공수 (M/D)</th><th>비율</th></tr>
+                <tr><td>요구사항 분석 / 운영 모델링</td><td>16 M/D</td><td>18%</td></tr>
+                <tr><td>UI/UX 설계 (와이어프레임/매트릭스)</td><td>22 M/D</td><td>25%</td></tr>
+                <tr><td>데이터 설계 (스키마/매핑/알고리즘 논리)</td><td>18 M/D</td><td>20%</td></tr>
+                <tr><td>보안 아키텍처 설계</td><td>18 M/D</td><td>21%</td></tr>
+                <tr><td>본 사업 산출물 (기능명세/RFP)</td><td>14 M/D</td><td>16%</td></tr>
+                <tr><th>합계</th><th>88 M/D</th><th>100%</th></tr>
+              </table>
+
+              <h2>워크스트림별 상세 공수</h2>
+              <table>
+                <thead>
+                  <tr><th>워크스트림</th><th>세부 작업</th><th>담당</th><th>공수 (M/D)</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td rowspan="2">요구사항/운영</td><td>이해관계자 인터뷰, 요구사항 정의서 작성</td><td>기획/PM</td><td>8</td></tr>
+                  <tr><td>운영 프로세스(수집·검증·익명화·승인·공유·피드백) 모델링</td><td>기획/PM</td><td>8</td></tr>
+                  <tr><td rowspan="3">UI/UX 설계</td><td>권한별 대시보드 · 위협 연계 조회 화면 흐름</td><td>UI/UX</td><td>8</td></tr>
+                  <tr><td>매트릭스 시각화 UI (ATT&CK/ATM 패턴) · 드릴다운</td><td>UI/UX</td><td>9</td></tr>
+                  <tr><td>화면설계서 정리 및 인터랙션 정의</td><td>UI/UX</td><td>5</td></tr>
+                  <tr><td rowspan="2">데이터 설계</td><td>CVE·CWE·공격기법·차량자산 관계형 스키마(ERD) · 데이터 정의서</td><td>아키텍트</td><td>10</td></tr>
+                  <tr><td>매핑 로직 · 위험도/영향도 산출 알고리즘 논리 설계</td><td>아키텍트</td><td>8</td></tr>
+                  <tr><td rowspan="2">보안 아키텍처</td><td>다중 테넌트 격리 · 권한 제어 아키텍처</td><td>아키텍트</td><td>10</td></tr>
+                  <tr><td>암호화(저장/전송) · 감사 추적·로그 구조 · 21434/R155 정합 검토</td><td>아키텍트</td><td>8</td></tr>
+                  <tr><td rowspan="2">본 사업 산출물</td><td>상세 기능명세서 작성</td><td>기획/아키텍트</td><td>8</td></tr>
+                  <tr><td>2027년 본 사업 발주용 RFP 초안 작성</td><td>기획/PM</td><td>6</td></tr>
+                </tbody>
+              </table>
+
+              <h2>산정 기준</h2>
+              <ul>
+                <li>1 M/D = 8시간 기준 (1인 1일 작업량)</li>
+                <li>주 5일 근무 기준, 버퍼 10~15% 포함</li>
+                <li>다수 인력(기획·UI/UX·아키텍트) 병행 투입으로 90일 내 단계 병렬 진행</li>
+                <li>유사 규제·보안 시스템 설계 수행 경험 기반 효율적 진행</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+
+        <!-- PAGE: PRD -->
+        <div id="page-prd" class="page-section space-y-6">
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <article class="doc-content">
+              <h1>PRD (Product Requirements Document)</h1>
+              <blockquote>1차년도 설계 과업의 요구사항을 정의하고 산출물 범위를 명확히 합니다. 본 PRD 자체가 2027년 본 사업 기능명세서의 토대가 됩니다.</blockquote>
+
+              <h2>1. 프로젝트 배경 및 목적</h2>
+              <p>국내 OEM 및 자동차 부품기업이 자사 제품 관련 사이버보안 취약점·공격기법·대응방안을 조회·분석하여 TARA(위협 분석 및 위험 평가) 및 CSMS(사이버보안 관리체계) 규제 대응 업무에 활용할 수 있는 웹 기반 위협 정보 공유 프레임워크를 구축하는 것이 최종 목표입니다. 본 1차년도 과업은 2027년 실제 시스템 구축을 위한 선행 사업으로, 실제 개발이 아닌 TARA 실무자 맞춤형 UI/UX 설계, 위협 데이터 매핑 구조 설계, 다중 테넌트 보안 아키텍처 수립 및 본 사업 발주용 산출물 도출을 목적으로 합니다.</p>
+
+              <h2>2. 사용자 정의</h2>
+              <table>
+                <thead>
+                  <tr><th>사용자 유형</th><th>설명</th><th>주요 기능</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>TARA 실무자 (기업)</td><td>OEM·부품사 보안 담당자</td><td>차량 자산 기반 위협 조회, 매트릭스 분석, 위험도 산출, TARA 산출물 활용</td></tr>
+                  <tr><td>기업 관리자</td><td>테넌트(기업) 단위 관리자</td><td>소속 사용자·권한 관리, 자사 데이터 격리 범위 관리, 공유 정책 설정</td></tr>
+                  <tr><td>위협정보 검수자</td><td>위협정보 수집·검증·익명화 담당</td><td>수집 위협 검증, 익명화 처리, 공유 승인 워크플로우</td></tr>
+                  <tr><td>플랫폼 운영자</td><td>프레임워크 전체 운영 주체</td><td>테넌트 관리, 외부 피드 연동 관리, 감사 로그 조회, 정책 통제</td></tr>
+                </tbody>
+              </table>
+
+              <h2>3. 기능 요구사항 (설계 범위)</h2>
+              <h3>3.1 TARA 실무자 맞춤형 UI/UX</h3>
+              <ul>
+                <li><strong>[필수]</strong> 기업 계정 로그인 및 권한별 맞춤형 대시보드 와이어프레임</li>
+                <li><strong>[필수]</strong> 차량 자산·전장부품 목록 기반 위협 정보 연계 조회 화면</li>
+                <li><strong>[필수]</strong> MITRE ATT&CK / Auto-ISAC ATM 형태 매트릭스 시각화 UI (전술=컬럼, 기법=셀)</li>
+                <li><strong>[필수]</strong> 공격기법 선택 시 상세 정보 드릴다운 화면 흐름</li>
+              </ul>
+              <h3>3.2 사이버 위협 데이터 매핑 구조</h3>
+              <ul>
+                <li><strong>[필수]</strong> CVE·CWE·공격기법·차량 자산 간 관계형 DB 스키마(ERD)</li>
+                <li><strong>[필수]</strong> 위협 정보 ↔ 대응방안·패치 정보 매핑 로직 정의</li>
+                <li><strong>[필수]</strong> 외부 위협 인텔리전스 피드 수집용 API 연동 데이터 규격</li>
+                <li><strong>[필수]</strong> TARA 방법론 기반 위험도·영향도 산출 알고리즘 논리 설계</li>
+              </ul>
+              <h3>3.3 다중 테넌트 보안 아키텍처</h3>
+              <ul>
+                <li><strong>[필수]</strong> 기업별 데이터 격리(논리/물리 분리 방안)</li>
+                <li><strong>[필수]</strong> 사용자 역할·등급별 정보 공유 권한 제어 아키텍처</li>
+                <li><strong>[필수]</strong> 민감정보 암호화 저장 및 전송 구간 보안 아키텍처</li>
+                <li><strong>[필수]</strong> 시스템 감사 추적 및 접속 로그 관리 구조</li>
+              </ul>
+              <h3>3.4 운영 모델 및 본 사업 산출물</h3>
+              <ul>
+                <li><strong>[필수]</strong> 위협정보 수집·검증·익명화·승인·공유·피드백 운영 프로세스</li>
+                <li><strong>[필수]</strong> 2027년 구축용 상세 기능명세서, 화면설계서, 데이터 정의서</li>
+                <li><strong>[필수]</strong> 본 사업 발주용 RFP(제안요청서) 초안</li>
+              </ul>
+
+              <h2>4. 비기능 요구사항</h2>
+              <table>
+                <thead>
+                  <tr><th>항목</th><th>요구사항</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>확장성</td><td>2027년 클라우드 네이티브 환경 구축을 고려한 확장 가능 아키텍처로 설계</td></tr>
+                  <tr><td>보안/규제</td><td>ISO/SAE 21434 및 UNECE R155 요건을 충족하는 데이터 보안·테넌트 격리 기준 적용</td></tr>
+                  <tr><td>데이터 격리</td><td>기업(테넌트)별 데이터의 논리적·물리적 분리 기준 명시</td></tr>
+                  <tr><td>감사 추적</td><td>모든 접근·공유·승인 행위에 대한 감사 로그 설계</td></tr>
+                  <tr><td>상호운용성</td><td>CVE/CWE 표준 식별체계 및 외부 위협 피드와의 연동 규격 정의</td></tr>
+                </tbody>
+              </table>
+
+              <h2>5. 제약사항</h2>
+              <p>본 과업은 실제 소프트웨어 개발 및 서버 구축을 포함하지 않는 설계·문서 산출 과업입니다. 산출물은 2027년 본 사업의 개발 기준 문서로 활용되므로, 구현 가능성과 규제 정합성을 동시에 만족하는 정밀도가 요구됩니다. 일부 도메인 데이터(내부 위협 인텔리전스, TARA/CSMS 내부 요구사항)는 발주처 제공 자료 및 보안 전문가 인터뷰에 의존합니다.</p>
+
+              <h2>6. 범위 외 사항 (Out of Scope)</h2>
+              <ul>
+                <li>실제 프론트엔드/백엔드 코딩 및 데이터베이스 구축</li>
+                <li>서버·클라우드 인프라 구축 및 배포</li>
+                <li>외부 위협 피드의 실제 연동 개발 (규격 정의까지만 수행)</li>
+                <li>운영 단계의 실데이터 수집·운영 (운영 프로세스 설계까지만 수행)</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+
+        <!-- PAGE: 일정 제안 -->
+        <div id="page-timeline" class="page-section space-y-6">
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <article class="doc-content">
+              <h1>일정 제안</h1>
+              <blockquote>총 90일 기준, 공고의 마일스톤(1개월 요구사항·운영 모델링, 2개월 데이터·아키텍처, 3개월 UI/UX·최종 산출물)에 정합한 단계별 일정을 제안합니다.</blockquote>
+
+              <h2>전체 일정 요약</h2>
+              <table>
+                <thead>
+                  <tr><th>단계</th><th>기간</th><th>주요 산출물</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Phase 1: 요구사항 분석 & 운영 모델링</td><td>Day 1–30</td><td>요구사항 정의서, 운영 프로세스 정의서(초안)</td></tr>
+                  <tr><td>Phase 2: 데이터 매핑 & 보안 아키텍처</td><td>Day 31–60</td><td>DB 스키마(ERD), 데이터 정의서, 시스템 아키텍처 설계서</td></tr>
+                  <tr><td>Phase 3: UI/UX 설계 & 최종 산출물</td><td>Day 61–90</td><td>화면설계서/와이어프레임, 기능명세서, RFP 초안, 최종 납품</td></tr>
+                </tbody>
+              </table>
+            </article>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <h2 class="mb-4 text-sm font-semibold tracking-[0.14em] text-slate-500">상세 타임라인</h2>
+            <div class="timeline">
+              <div class="timeline-item">
+                <p class="text-sm font-semibold tracking-[0.14em] text-sky-700">PHASE 1</p>
+                <h4 class="text-base font-semibold text-slate-900">요구사항 분석 & 운영 모델링</h4>
+                <p class="mb-1 text-xs font-semibold text-amber-600">Day 1–30</p>
+                <p class="text-sm leading-7 text-slate-600">발주처 자료 검토 및 보안 도메인 전문가 인터뷰, TARA/CSMS 요구사항 정의, 위협정보 수집·검증·익명화·승인·공유·피드백 운영 프로세스 모델링</p>
+                <ul class="mt-2 list-disc pl-5 text-sm text-slate-500">
+                  <li>산출물: 요구사항 정의서, 운영 프로세스 정의서(초안), 사용자/권한 정의</li>
+                </ul>
+              </div>
+              <div class="timeline-item">
+                <p class="text-sm font-semibold tracking-[0.14em] text-sky-700">PHASE 2</p>
+                <h4 class="text-base font-semibold text-slate-900">데이터 매핑 & 보안 아키텍처 설계</h4>
+                <p class="mb-1 text-xs font-semibold text-amber-600">Day 31–60</p>
+                <p class="text-sm leading-7 text-slate-600">CVE·CWE·공격기법·차량 자산 관계형 스키마 설계, 위험도·영향도 산출 알고리즘 논리, 외부 피드 연동 규격, 다중 테넌트 격리·권한 제어·암호화·감사 로그 아키텍처(21434/R155 정합)</p>
+                <ul class="mt-2 list-disc pl-5 text-sm text-slate-500">
+                  <li>산출물: DB 스키마(ERD), 데이터 정의서, 시스템 아키텍처 설계서</li>
+                </ul>
+              </div>
+              <div class="timeline-item">
+                <p class="text-sm font-semibold tracking-[0.14em] text-sky-700">PHASE 3</p>
+                <h4 class="text-base font-semibold text-slate-900">UI/UX 설계 & 최종 산출물 도출</h4>
+                <p class="mb-1 text-xs font-semibold text-amber-600">Day 61–90</p>
+                <p class="text-sm leading-7 text-slate-600">권한별 대시보드·위협 연계 조회·매트릭스 시각화·드릴다운 와이어프레임 및 화면설계서, 상세 기능명세서, 2027년 본 사업 발주용 RFP 초안 작성 및 최종 검수</p>
+                <ul class="mt-2 list-disc pl-5 text-sm text-slate-500">
+                  <li>산출물: 화면설계서/와이어프레임, 기능명세서, RFP 초안, 6종 최종 산출물 납품</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <article class="doc-content">
+              <h2>마일스톤 체크포인트</h2>
+              <table>
+                <thead>
+                  <tr><th>마일스톤</th><th>시점</th><th>검수 기준</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>M1: 요구사항·운영 모델 확정</td><td>Day 30</td><td>요구사항 정의서·운영 프로세스 정의서 승인</td></tr>
+                  <tr><td>M2: 데이터·아키텍처 설계 확정</td><td>Day 60</td><td>ERD·데이터 정의서·아키텍처 설계서 승인</td></tr>
+                  <tr><td>M3: 최종 산출물 납품</td><td>Day 90</td><td>화면설계서·기능명세서·RFP 초안 포함 6종 산출물 검수 완료</td></tr>
+                </tbody>
+              </table>
+
+              <h2>커뮤니케이션 계획</h2>
+              <table>
+                <tr><th>항목</th><th>방식</th><th>주기</th></tr>
+                <tr><td>주간 진행 리뷰</td><td>Zoom / Google Meet</td><td>주 1회</td></tr>
+                <tr><td>보안 도메인 인터뷰</td><td>대면 / 화상</td><td>Phase 1 집중</td></tr>
+                <tr><td>마일스톤 산출물 리뷰</td><td>문서 공유 + 화면 공유</td><td>단계 완료 시</td></tr>
+                <tr><td>문서 공유</td><td>Notion / Google Docs</td><td>상시</td></tr>
+              </table>
+            </article>
+          </div>
+        </div>
+
+        <!-- PAGE: 포트폴리오 -->
+        <div id="page-portfolio" class="page-section space-y-6">
+          <div class="rounded-2xl border border-slate-200/70 bg-white/95 p-5 shadow-soft backdrop-blur md:p-8">
+            <article class="doc-content">
+              <h1>유사 프로젝트 경험</h1>
+              <blockquote>본 과업의 핵심인 멀티테넌트 격리·다단계 권한(RBAC)·규제 대응·대시보드/매트릭스 설계를 실제로 수행한 경험을 소개합니다.</blockquote>
+            </article>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">6+</p>
+              <p class="mt-1 text-xs text-slate-500">계층 보안 설계</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">RBAC</p>
+              <p class="mt-1 text-xs text-slate-500">다단계 권한 설계</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">멀티테넌트</p>
+              <p class="mt-1 text-xs text-slate-500">아키텍처 구축 경험</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-4 text-center shadow-soft backdrop-blur">
+              <p class="text-2xl font-bold text-sky-700">규제 대응</p>
+              <p class="mt-1 text-xs text-slate-500">VICS / KYC 보고</p>
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft backdrop-blur md:p-8">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-sky-100 text-sky-700 border-sky-200">B2B SaaS · 전자결재</div>
+              <h3 class="text-lg font-semibold tracking-tight text-slate-900">기업용 전자결재 SaaS 플랫폼</h3>
+              <p class="mt-1 text-xs text-slate-400">B2B SaaS / 기업용 / 전자결재 · 약 9주</p>
+              <div class="mt-3 doc-content">
+                <h4>프로젝트 개요</h4>
+                <p>다단계 전자결재 엔진과 규제 보고를 갖춘 기업용 SaaS를 설계·풀스택 구축·배포까지 수행한 프로젝트입니다.</p>
+                <h4>핵심 기능</h4>
+                <ul>
+                  <li>7종 사용자 역할 · 6계층 보안 · RBAC(CASL) 권한 제어</li>
+                  <li>VICS 규제 보고, 전자도장/전자서명, 토큰 기반 외부 셀프서비스 포탈</li>
+                  <li>34개 엔티티 데이터 모델, 120–150 API 엔드포인트 설계</li>
+                </ul>
+                <h4>본 프로젝트와의 유사점</h4>
+                <p>권한별 맞춤형 대시보드, 다단계 RBAC 권한 제어, 규제 준수 보고 구조, 50+ 페이지 화면설계 — 본 과업의 권한별 대시보드 설계·다중 테넌트 권한 제어·규제 정합 설계와 직접적으로 동일한 설계 역량입니다.</p>
+                <h4>기술/설계 스택</h4>
+                <div class="flex flex-wrap gap-1.5 not-prose">
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">NestJS</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">Next.js</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">MySQL · 34 엔티티</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">CASL RBAC</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">6계층 보안</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft backdrop-blur md:p-8">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-sky-100 text-sky-700 border-sky-200">핀테크 · 규제 대응</div>
+              <h3 class="text-lg font-semibold tracking-tight text-slate-900">VC 펀드 관리 플랫폼</h3>
+              <p class="mt-1 text-xs text-slate-400">핀테크 / VC / 펀드 관리 · 약 14개월</p>
+              <div class="mt-3 doc-content">
+                <h4>프로젝트 개요</h4>
+                <p>GP/LP/스타트업 다자간 펀드 라이프사이클을 관리하는 규제 대응 핀테크 플랫폼으로, 다계층 보안과 규제 보고 양식을 설계·구축했습니다.</p>
+                <h4>핵심 기능</h4>
+                <ul>
+                  <li>5계층 보안 + DLP + GeoIP 접근 통제, NICE KYC 연동</li>
+                  <li>VICS 규제 5종 양식, 결재 워크플로우, AI 투자 보고서 생성</li>
+                  <li>80+ 엔티티, 200–300+ API 엔드포인트 데이터 설계</li>
+                </ul>
+                <h4>본 프로젝트와의 유사점</h4>
+                <p>다계층 보안 아키텍처, 접근 통제·감사 추적, 규제 양식 대응, 대규모 관계형 데이터 모델링 — 본 과업의 다중 테넌트 보안 아키텍처·감사 로그·CVE/CWE 관계형 스키마 설계와 동일 계열의 경험입니다.</p>
+                <h4>기술/설계 스택</h4>
+                <div class="flex flex-wrap gap-1.5 not-prose">
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">NestJS</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">Next.js</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">MySQL · 80+ 엔티티</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">5계층 보안 · DLP</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">KYC · 규제 보고</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200/70 bg-white/90 p-5 shadow-soft backdrop-blur md:p-8">
+              <div class="mb-3 inline-flex rounded-full border px-2.5 py-1 text-sm font-semibold tracking-[0.12em] bg-sky-100 text-sky-700 border-sky-200">B2B SaaS · 멀티테넌트</div>
+              <h3 class="text-lg font-semibold tracking-tight text-slate-900">시니어 주간보호 관리 플랫폼</h3>
+              <p class="mt-1 text-xs text-slate-400">B2B SaaS / 헬스케어 / 멀티테넌트 · 약 6개월</p>
+              <div class="mt-3 doc-content">
+                <h4>프로젝트 개요</h4>
+                <p>다수 시설(테넌트)을 수용하는 멀티테넌트 아키텍처 기반의 헬스케어 관리 플랫폼을 설계·구축한 프로젝트입니다.</p>
+                <h4>핵심 기능</h4>
+                <ul>
+                  <li>멀티테넌트 아키텍처(시설별 데이터 격리), 6개 플랫폼 지원</li>
+                  <li>전자서명, AI 건강 분석, 140+ API 엔드포인트</li>
+                  <li>133K+ LOC 규모의 데이터 모델·권한 구조 설계</li>
+                </ul>
+                <h4>본 프로젝트와의 유사점</h4>
+                <p>테넌트별 데이터 격리, 멀티플랫폼 권한 구조, 대규모 데이터 모델링 — 본 과업의 기업별 데이터 논리/물리 격리 및 권한 제어 아키텍처 설계에 직접 대응되는 경험입니다.</p>
+                <h4>기술/설계 스택</h4>
+                <div class="flex flex-wrap gap-1.5 not-prose">
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">NestJS</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">Next.js</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">멀티테넌트</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">AWS CDK</span>
+                  <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-sm text-slate-500">데이터 격리</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-sky-200/70 bg-gradient-to-br from-sky-50 to-brand-50 p-6 text-center shadow-soft md:p-10">
+            <h2 class="text-xl font-bold tracking-tight text-slate-900 md:text-2xl">함께 만들어 가겠습니다</h2>
+            <p class="mx-auto mt-3 max-w-lg text-sm leading-7 text-slate-600">프로젝트에 대해 더 자세한 논의를 원하시면 미팅을 신청해 주세요.</p>
+          </div>
+        </div>
+
+        <!-- ─── Bottom Page Navigation ─── -->
+        <div id="page-nav" class="mt-6 flex items-center justify-between gap-4" style="display:none;">
+          <a id="nav-prev" href="#home"
+             class="group flex items-center gap-2 rounded-2xl border border-slate-200/70 bg-white/90 px-5 py-3 shadow-soft backdrop-blur transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white">
+            <svg class="w-5 h-5 text-slate-400 transition group-hover:text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+            <span>
+              <span class="block text-xs text-slate-400">이전</span>
+              <span id="nav-prev-label" class="block text-sm font-semibold text-slate-700 group-hover:text-sky-700">홈</span>
+            </span>
+          </a>
+          <a id="nav-next" href="#overview"
+             class="group flex items-center gap-2 rounded-2xl border border-slate-200/70 bg-white/90 px-5 py-3 shadow-soft backdrop-blur transition hover:-translate-y-0.5 hover:border-sky-200 hover:bg-white text-right ml-auto">
+            <span>
+              <span class="block text-xs text-slate-400">다음</span>
+              <span id="nav-next-label" class="block text-sm font-semibold text-slate-700 group-hover:text-sky-700">프로젝트 소개</span>
+            </span>
+            <svg class="w-5 h-5 text-slate-400 transition group-hover:text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+          </a>
+        </div>
+
+      </main>
+    </div>
+
+    <footer class="mt-10 border-t border-slate-200 pt-6 text-xs text-slate-500">
+      &copy; 2026 &middot; 본 제안서는 차량 사이버 위협 정보 공유 프레임워크 1차년도 기획 및 아키텍처 설계 프로젝트를 위해 작성되었습니다.
+    </footer>
+  </div>
+
+  <!-- ─── SPA Router ─── -->
+  <script>
+    const pages = ['home', 'overview', 'estimate', 'manday', 'prd', 'timeline', 'portfolio'];
+    const pageLabels = {
+      home: '홈', overview: '프로젝트 소개', estimate: '견적서',
+      manday: '공수계산서', prd: 'PRD', timeline: '일정 제안', portfolio: '유사 프로젝트 경험'
+    };
+
+    function navigate(pageId) {
+      if (!pages.includes(pageId)) pageId = 'home';
+      document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
+      const target = document.getElementById('page-' + pageId);
+      if (target) target.classList.add('active');
+      document.querySelectorAll('.nav-link').forEach(link => {
+        if (link.dataset.page === pageId) {
+          link.className = 'nav-link block rounded-xl border px-3 py-2 text-sm border-sky-200 bg-sky-50 font-medium text-sky-700';
+        } else {
+          link.className = 'nav-link block rounded-xl border border-transparent px-3 py-2 text-sm text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900';
+        }
+      });
+      updatePageNav(pageId);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      closeSidebar();
+    }
+
+    function updatePageNav(pageId) {
+      const nav = document.getElementById('page-nav');
+      const idx = pages.indexOf(pageId);
+      const prevBtn = document.getElementById('nav-prev');
+      const nextBtn = document.getElementById('nav-next');
+      const prevLabel = document.getElementById('nav-prev-label');
+      const nextLabel = document.getElementById('nav-next-label');
+      nav.style.display = (pageId === 'home') ? 'none' : 'flex';
+      if (idx > 0) {
+        prevBtn.href = '#' + pages[idx - 1];
+        prevLabel.textContent = pageLabels[pages[idx - 1]];
+        prevBtn.style.visibility = 'visible';
+      } else {
+        prevBtn.style.visibility = 'hidden';
+      }
+      if (idx < pages.length - 1) {
+        nextBtn.href = '#' + pages[idx + 1];
+        nextLabel.textContent = pageLabels[pages[idx + 1]];
+        nextBtn.style.visibility = 'visible';
+      } else {
+        nextBtn.style.visibility = 'hidden';
+      }
+    }
+
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebar-backdrop').classList.remove('open');
+    }
+
+    function handleHash() {
+      const hash = (location.hash || '#home').replace('#', '');
+      navigate(hash);
+    }
+    window.addEventListener('hashchange', handleHash);
+    window.addEventListener('DOMContentLoaded', handleHash);
+
+    document.getElementById('sidebar-toggle').addEventListener('click', function() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebar-backdrop').classList.toggle('open');
+    });
+  </script>
+</body>
+</html>
